@@ -1,4 +1,4 @@
-// TurkishSQL - Türkçe Sözdizimli Veritabanı Motoru
+// PenguenSQL - Türkçe Sözdizimli Veritabanı Motoru
 
 dahilet <stdio.h>
 dahilet <unistd.h>
