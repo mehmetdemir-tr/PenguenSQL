@@ -52,7 +52,7 @@ make
 
 
 ## Usage of AI / Sources
-Source 1: https://cstack.github.io/db_tutorial/ (Build your own Database from Scratch)
+- Source 1: https://cstack.github.io/db_tutorial/ (Build your own Database from Scratch)
 AI has been used for;
 - debugging
 
