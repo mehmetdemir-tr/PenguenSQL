@@ -27,12 +27,6 @@ I built this because i want to serve fast, efficient, secure and easy2use databa
   </tr>
 </table>
 
-## How It Works
-
-
----
-
-
 ## Install it / Build it
 
 🔴 **WARNING:** Make sure you have **[TurkishC](https://github.com/mehmetdemir-tr/TurkishC) Compiler** installed on your system.
