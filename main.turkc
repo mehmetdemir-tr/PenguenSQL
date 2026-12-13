@@ -295,8 +295,9 @@ bosluk girdi_tamponunu_kapat(GirdiTamponu* girdi_tamponu) basla
     free(girdi_tamponu);
 bitir
 
-MetaKomutSonucu meta_komutu(GirdiTamponu* girdi_tamponu) basla
+MetaKomutSonucu meta_komutu(GirdiTamponu* girdi_tamponu, Tablo* tablo) basla
     eger (strcmp(girdi_tamponu->tampon, "!!çıkış") == 0) basla
+        veritabanini_kapat(tablo);
         girdi_tamponunu_kapat(girdi_tamponu);
         exit(EXIT_SUCCESS);
     bitir yoksa basla
