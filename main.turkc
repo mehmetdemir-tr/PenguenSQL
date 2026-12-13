@@ -5,6 +5,10 @@ dahilet <unistd.h>
 dahilet <stdlib.h>
 dahilet <string.h>
 dahilet <stdint.h>
+dahilet <errno.h>
+dahilet <fcntl.h>
+dahilet <sys/types.h>
+dahilet <sys/stat.h>
 
 // Tanımlamalar
 tanimla COLUMN_SIZE_1 32
@@ -13,9 +17,16 @@ tanimla COLUMN_SIZE_2 255
 tanimla oznitelik_boyutu(Yapi, Oznitelik) buyukluk(((Yapi*)0)->Oznitelik)
 
 turtanimi yapi basla
-    uint32_t satir_sayisi;
+    tamsayi dosya_aciklayici;
+    uint32_t dosya_uzunlugu;
     bosluk* sayfalar[MAX_TABLO_SAYFALARI];
+bitir Sayfalayici;
+
+turtanimi yapi basla
+    uint32_t satir_sayisi;
+    Sayfalayici* sayfalayici;
 bitir Tablo;
+
 
 // Sabit Tablo
 turtanimi yapi basla
@@ -73,6 +84,9 @@ basla
     iboyut girdi_uzunlugu; // iboyut = imzalı boyut
 bitir GirdiTamponu;
 
+Sayfalayici* sayfalayici_ac(sabit karakter* dosyaadi);
+bosluk* sayfayi_al(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi);
+
 GirdiTamponu* yeni_girdi_tamponu() basla
     GirdiTamponu* girdi_tamponu = (GirdiTamponu*)malloc(buyukluk(GirdiTamponu));
     eger (girdi_tamponu == BOS) don BOS;
@@ -107,39 +121,161 @@ bosluk girdiyi_oku(GirdiTamponu* girdi_tamponu) basla
     bitir
 bitir
 
+bosluk* sayfayi_al(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi) basla
+    eger (sayfa_numarasi >= MAX_TABLO_SAYFALARI) basla
+        yazdir("Sınır dışı sayfa istendi. %u >= %u\n", sayfa_numarasi, MAX_TABLO_SAYFALARI);
+        exit(EXIT_FAILURE);
+    bitir
+
+    eger (sayfalayici->sayfalar[sayfa_numarasi] == BOS) basla
+        bosluk* sayfa = malloc(SAYFA_BUYUKLUK);
+        eger (sayfa == BOS) basla
+            yazdir("Bellek ayrılamadı.\n");
+            exit(EXIT_FAILURE);
+        bitir
+
+        uint32_t dosyadaki_sayfa_sayisi = sayfalayici->dosya_uzunlugu / SAYFA_BUYUKLUK;
+
+        eger (sayfalayici->dosya_uzunlugu % SAYFA_BUYUKLUK) basla
+            dosyadaki_sayfa_sayisi += 1;
+        bitir
+
+        eger (sayfa_numarasi < dosyadaki_sayfa_sayisi) basla
+            lseek(sayfalayici->dosya_aciklayici, sayfa_numarasi * SAYFA_BUYUKLUK, SEEK_SET);
+            iboyut okunan_bayt = read(sayfalayici->dosya_aciklayici, sayfa, SAYFA_BUYUKLUK);
+            eger (okunan_bayt == -1) basla
+                yazdir("Dosya okuma hatası: %d\n", errno);
+                exit(EXIT_FAILURE);
+            bitir
+        bitir
+
+        sayfalayici->sayfalar[sayfa_numarasi] = sayfa;
+    bitir
+
+    don sayfalayici->sayfalar[sayfa_numarasi];
+bitir
+
 bosluk* satir_yuvasi(Tablo* tablo, uint32_t satir_sayisi) basla
     uint32_t sayfa_sayisi = satir_sayisi / SAYFA_BASI_SATIR;
     eger (sayfa_sayisi >= MAX_TABLO_SAYFALARI) don BOS;
 
-    bosluk* sayfa = tablo->sayfalar[sayfa_sayisi];
-    eger (sayfa == BOS) basla
-        sayfa = tablo->sayfalar[sayfa_sayisi] = malloc(SAYFA_BUYUKLUK);
-        eger (sayfa == BOS) don BOS;
-    bitir
+    bosluk* sayfa = sayfayi_al(tablo->sayfalayici, sayfa_sayisi);
+    eger (sayfa == BOS) don BOS;
 
     uint32_t satir_ofset = satir_sayisi % SAYFA_BASI_SATIR;
     uint32_t bayt_ofset = satir_ofset * SATIR_BUYUKLUK;
     don (karakter*)sayfa + bayt_ofset;
 bitir
 
-Tablo* yeni_tablo() basla
-    Tablo* tablo = (Tablo*)malloc(buyukluk(Tablo));
-    eger (tablo == BOS) don BOS;
+Tablo* veritabani_ac(sabit karakter* dosyaadi) basla
+    Sayfalayici* sayfalayici = sayfalayici_ac(dosyaadi);
+    eger (sayfalayici == BOS) don BOS;
 
-    tablo->satir_sayisi = 0;
-    icin (uint32_t i = 0; i < MAX_TABLO_SAYFALARI; i++) basla
-        tablo->sayfalar[i] = BOS;
+    uint32_t satir_sayisi = sayfalayici->dosya_uzunlugu / SATIR_BUYUKLUK;
+
+    Tablo* tablo = (Tablo*)malloc(buyukluk(Tablo));
+    eger (tablo == BOS) basla
+        close(sayfalayici->dosya_aciklayici);
+        free(sayfalayici);
+        don BOS;
     bitir
+
+    tablo->sayfalayici = sayfalayici;
+    tablo->satir_sayisi = satir_sayisi;
     don tablo;
 bitir
 
-bosluk tabloyu_sil(Tablo* tablo) basla
-    eger (tablo == BOS) don;
+Sayfalayici* sayfalayici_ac(sabit karakter* dosyaadi) basla
+    tamsayi fd = open(dosyaadi, O_RDWR | O_CREAT, S_IWUSR | S_IRUSR); // Read - Write | Create file if it does not exist | User write perm | User read perm
+
+    eger (fd == -1) basla
+        yazdir("Dosya açılamıyor\n");
+        exit(EXIT_FAILURE);
+    bitir
+
+    off_t dosya_uzunlugu = lseek(fd, 0, SEEK_END);
+    eger (dosya_uzunlugu == -1) basla
+        yazdir("Dosya uzunluğu okunamadı\n");
+        close(fd);
+        exit(EXIT_FAILURE);
+    bitir
+
+    Sayfalayici* sayfalayici = (Sayfalayici*)malloc(buyukluk(Sayfalayici));
+    eger (sayfalayici == BOS) basla
+        yazdir("Bellek ayrılamadı.\n");
+        close(fd);
+        exit(EXIT_FAILURE);
+    bitir
+
+    sayfalayici->dosya_aciklayici = fd;
+    sayfalayici->dosya_uzunlugu = (uint32_t)dosya_uzunlugu;
 
     icin (uint32_t i = 0; i < MAX_TABLO_SAYFALARI; i++) basla
-        eger (tablo->sayfalar[i] != BOS) free(tablo->sayfalar[i]);
+        sayfalayici->sayfalar[i] = BOS;
     bitir
+
+    don sayfalayici;
+bitir
+
+bosluk sayfayi_diske_yaz(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi, uint32_t yazilacak_bayt) basla
+    eger (sayfalayici->sayfalar[sayfa_numarasi] == BOS) basla
+        yazdir("HATA: Boş sayfa diske yazılamaz.\n");
+        exit(EXIT_FAILURE);
+    bitir
+
+    off_t ofset = sayfa_numarasi * SAYFA_BUYUKLUK;
+    iboyut yazilan_bayt = pwrite(sayfalayici->dosya_aciklayici, sayfalayici->sayfalar[sayfa_numarasi], yazilacak_bayt, ofset);
+    eger (yazilan_bayt == -1) basla
+        yazdir("Dosyaya yazma hatası: %d\n", errno);
+        exit(EXIT_FAILURE);
+    bitir
+bitir
+
+bosluk veritabanini_kapat(Tablo* tablo) basla
+    eger (tablo == BOS) don;
+
+    Sayfalayici* sayfalayici = tablo->sayfalayici;
+    uint32_t tam_sayfa_sayisi = tablo->satir_sayisi / SAYFA_BASI_SATIR;
+
+    icin (uint32_t i = 0; i < tam_sayfa_sayisi; i++) basla
+        eger (sayfalayici->sayfalar[i] == BOS) basla
+            devamet;
+        bitir
+        sayfayi_diske_yaz(sayfalayici, i, SAYFA_BUYUKLUK);
+        free(sayfalayici->sayfalar[i]);
+        sayfalayici->sayfalar[i] = BOS;
+    bitir
+
+    uint32_t ek_satir_sayisi = tablo->satir_sayisi % SAYFA_BASI_SATIR;
+    eger (ek_satir_sayisi > 0) basla
+        uint32_t sayfa_numarasi = tam_sayfa_sayisi;
+        eger (sayfalayici->sayfalar[sayfa_numarasi] != BOS) basla
+            sayfayi_diske_yaz(sayfalayici, sayfa_numarasi, ek_satir_sayisi * SATIR_BUYUKLUK);
+            free(sayfalayici->sayfalar[sayfa_numarasi]);
+            sayfalayici->sayfalar[sayfa_numarasi] = BOS;
+        bitir
+    bitir
+
+    tamsayi sonuc = close(sayfalayici->dosya_aciklayici);
+    eger (sonuc == -1) basla
+        yazdir("Veritabanı dosyası kapatılamadı.\n");
+        exit(EXIT_FAILURE);
+    bitir
+
+    icin (uint32_t i = 0; i < MAX_TABLO_SAYFALARI; i++) basla
+        bosluk* sayfa = sayfalayici->sayfalar[i];
+        eger (sayfa != BOS) basla
+            free(sayfa);
+            sayfalayici->sayfalar[i] = BOS;
+        bitir
+    bitir
+
+    free(sayfalayici);
     free(tablo);
+bitir
+
+bosluk tabloyu_sil(Tablo* tablo) basla
+    veritabanini_kapat(tablo);
 bitir
 
 bosluk satiri_serilestir(Satir* kaynak, bosluk* hedef) basla
@@ -250,7 +386,13 @@ bitir
 
 tamsayi ana_fonksiyon(tamsayi argc, karakter* argv[]) basla
     GirdiTamponu* girdi_tamponu = yeni_girdi_tamponu();
-    Tablo* tablo = yeni_tablo();
+    eger (argc < 2) basla
+        yazdir("Veritabanı ismi verilmeli!!\n");
+        exit(EXIT_FAILURE);
+    bitir
+
+    karakter* dosyaadi = argv[1];
+    Tablo* tablo = veritabani_ac(dosyaadi);
     eger (girdi_tamponu == BOS || tablo == BOS) basla
         yazdir("Bellek ayrılamadı.\n");
         don EXIT_FAILURE;
@@ -260,7 +402,7 @@ tamsayi ana_fonksiyon(tamsayi argc, karakter* argv[]) basla
         konsolu_baslat();
         girdiyi_oku(girdi_tamponu);
         eger (strncmp(girdi_tamponu->tampon, "!!", 2) == 0) basla
-            degis (meta_komutu(girdi_tamponu)) basla
+            degis (meta_komutu(girdi_tamponu, tablo)) basla
                 kalip (META_KOMUTU_BASARILI):
                     devamet;
                 kalip (META_KOMUTU_TANINMADI):
