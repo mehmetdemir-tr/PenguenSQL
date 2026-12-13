@@ -1,0 +1,273 @@
+// TurkishSQL - Türkçe Sözdizimli Veritabanı Motoru
+
+dahilet <stdio.h>
+dahilet <unistd.h>
+dahilet <stdlib.h>
+dahilet <string.h>
+dahilet <stdint.h>
+
+// Tanımlamalar
+tanimla COLUMN_SIZE_1 32
+tanimla MAX_TABLO_SAYFALARI 100
+tanimla COLUMN_SIZE_2 255
+tanimla oznitelik_boyutu(Yapi, Oznitelik) buyukluk(((Yapi*)0)->Oznitelik)
+
+turtanimi yapi basla
+    uint32_t satir_sayisi;
+    bosluk* sayfalar[MAX_TABLO_SAYFALARI];
+bitir Tablo;
+
+// Sabit Tablo
+turtanimi yapi basla
+    uint32_t id;
+    karakter satir1[COLUMN_SIZE_1 + 1]; // 32 bayt (256 bit) - 31 karakter + 1 null
+    karakter satir2[COLUMN_SIZE_2 + 1]; // 255 bayt (2040 bit) - 254 karakter + 1 null
+bitir Satir;
+
+tanimla ID_BUYUKLUK oznitelik_boyutu(Satir, id)
+tanimla SATIR1_BUYUKLUK oznitelik_boyutu(Satir, satir1)
+tanimla SATIR2_BUYUKLUK oznitelik_boyutu(Satir, satir2)
+tanimla ID_OFSET 0
+tanimla SATIR1_OFSET (ID_OFSET + ID_BUYUKLUK)
+tanimla SATIR2_OFSET (SATIR1_OFSET + SATIR1_BUYUKLUK)
+tanimla SATIR_BUYUKLUK (ID_BUYUKLUK + SATIR1_BUYUKLUK + SATIR2_BUYUKLUK)
+tanimla SAYFA_BUYUKLUK 4096 // 4 KB
+tanimla SAYFA_BASI_SATIR (SAYFA_BUYUKLUK / SATIR_BUYUKLUK)
+tanimla MAX_TABLO_SATIRLARI (SAYFA_BASI_SATIR * MAX_TABLO_SAYFALARI)
+
+turtanimi secenek basla
+    META_KOMUTU_BASARILI,
+    META_KOMUTU_TANINMADI,
+bitir MetaKomutSonucu;
+
+turtanimi secenek basla
+    HAZIR_BASARILI,
+    HAZIR_BILINMEYEN_DURUM,
+    SOZDIZIMI_HATASI_HAZIRLA,
+bitir HazirDurum;
+
+turtanimi secenek basla
+    EKLE_DURUMU,
+    SECME_DURUMU,
+bitir DurumTipi;
+
+turtanimi secenek basla
+    CALISTIRMA_BASARILI,
+    TABLO_DOLU,
+    GECERSIZ_DURUM,
+    BELLEK_HATASI,
+bitir CalistirmaDurumu;
+
+turtanimi yapi basla
+    DurumTipi tip;
+    Satir girilecek_satir;
+bitir Durum;
+
+turtanimi yapi 
+basla
+    karakter* tampon;
+    boyut tampon_uzunlugu;
+    iboyut girdi_uzunlugu; // iboyut = imzalı boyut
+bitir GirdiTamponu;
+
+GirdiTamponu* yeni_girdi_tamponu() basla
+    GirdiTamponu* girdi_tamponu = (GirdiTamponu*)malloc(buyukluk(GirdiTamponu));
+    eger (girdi_tamponu == BOS) don BOS;
+    girdi_tamponu->tampon = BOS;
+    girdi_tamponu->tampon_uzunlugu = 0;
+    girdi_tamponu->girdi_uzunlugu = 0;
+
+    don girdi_tamponu;
+bitir
+
+// Temel İşlevler (konsolu_baslat, getline vb.)
+
+bosluk konsolu_baslat() basla
+    yazdir("> ");
+    fflush(stdout);
+bitir
+
+iboyut getline(karakter **lineptr, boyut *n, FILE *stream);
+
+bosluk girdiyi_oku(GirdiTamponu* girdi_tamponu) basla
+    iboyut bayt_oku = getline(&(girdi_tamponu->tampon), &(girdi_tamponu->tampon_uzunlugu), stdin);
+
+    eger (bayt_oku <= 0) basla
+        yazdir("\n");
+        exit(EXIT_SUCCESS);
+    bitir
+
+    girdi_tamponu->girdi_uzunlugu = bayt_oku;
+    eger (girdi_tamponu->tampon[bayt_oku - 1] == '\n') basla
+        girdi_tamponu->girdi_uzunlugu = bayt_oku - 1;
+        girdi_tamponu->tampon[bayt_oku - 1] = 0;
+    bitir
+bitir
+
+bosluk* satir_yuvasi(Tablo* tablo, uint32_t satir_sayisi) basla
+    uint32_t sayfa_sayisi = satir_sayisi / SAYFA_BASI_SATIR;
+    eger (sayfa_sayisi >= MAX_TABLO_SAYFALARI) don BOS;
+
+    bosluk* sayfa = tablo->sayfalar[sayfa_sayisi];
+    eger (sayfa == BOS) basla
+        sayfa = tablo->sayfalar[sayfa_sayisi] = malloc(SAYFA_BUYUKLUK);
+        eger (sayfa == BOS) don BOS;
+    bitir
+
+    uint32_t satir_ofset = satir_sayisi % SAYFA_BASI_SATIR;
+    uint32_t bayt_ofset = satir_ofset * SATIR_BUYUKLUK;
+    don (karakter*)sayfa + bayt_ofset;
+bitir
+
+Tablo* yeni_tablo() basla
+    Tablo* tablo = (Tablo*)malloc(buyukluk(Tablo));
+    eger (tablo == BOS) don BOS;
+
+    tablo->satir_sayisi = 0;
+    icin (uint32_t i = 0; i < MAX_TABLO_SAYFALARI; i++) basla
+        tablo->sayfalar[i] = BOS;
+    bitir
+    don tablo;
+bitir
+
+bosluk tabloyu_sil(Tablo* tablo) basla
+    eger (tablo == BOS) don;
+
+    icin (uint32_t i = 0; i < MAX_TABLO_SAYFALARI; i++) basla
+        eger (tablo->sayfalar[i] != BOS) free(tablo->sayfalar[i]);
+    bitir
+    free(tablo);
+bitir
+
+bosluk satiri_serilestir(Satir* kaynak, bosluk* hedef) basla
+    memcpy((karakter*)hedef + ID_OFSET, &(kaynak->id), ID_BUYUKLUK);
+    memcpy((karakter*)hedef + SATIR1_OFSET, kaynak->satir1, SATIR1_BUYUKLUK);
+    memcpy((karakter*)hedef + SATIR2_OFSET, kaynak->satir2, SATIR2_BUYUKLUK);
+bitir
+
+bosluk satiri_serilestirme(bosluk* kaynak, Satir* hedef) basla
+    memcpy(&(hedef->id), (karakter*)kaynak + ID_OFSET, ID_BUYUKLUK);
+    memcpy(hedef->satir1, (karakter*)kaynak + SATIR1_OFSET, SATIR1_BUYUKLUK);
+    memcpy(hedef->satir2, (karakter*)kaynak + SATIR2_OFSET, SATIR2_BUYUKLUK);
+bitir
+
+bosluk girdi_tamponunu_kapat(GirdiTamponu* girdi_tamponu) basla
+    free(girdi_tamponu->tampon);
+    free(girdi_tamponu);
+bitir
+
+MetaKomutSonucu meta_komutu(GirdiTamponu* girdi_tamponu) basla
+    eger (strcmp(girdi_tamponu->tampon, "!!çıkış") == 0) basla
+        girdi_tamponunu_kapat(girdi_tamponu);
+        exit(EXIT_SUCCESS);
+    bitir yoksa basla
+        don META_KOMUTU_TANINMADI;
+    bitir
+bitir
+
+HazirDurum hazirlik_durumu(GirdiTamponu* girdi_tamponu, Durum* durum) basla
+    eger (strncmp(girdi_tamponu->tampon, "ekle", 4) == 0 &&
+        (girdi_tamponu->tampon[4] == ' ' || girdi_tamponu->tampon[4] == '\t' || girdi_tamponu->tampon[4] == '\0')) basla
+        uint32_t kimlik = 0;
+        tamsayi atanmis_arg = sscanf(girdi_tamponu->tampon, "ekle %u %31s %254s",
+            &kimlik, durum->girilecek_satir.satir1, durum->girilecek_satir.satir2);
+        eger (atanmis_arg < 3) basla
+            don SOZDIZIMI_HATASI_HAZIRLA;
+        bitir
+        durum->girilecek_satir.id = kimlik;
+        durum->tip = EKLE_DURUMU;
+        don HAZIR_BASARILI;
+    bitir
+
+    eger (strncmp(girdi_tamponu->tampon, "seç", 4) == 0 &&
+        (girdi_tamponu->tampon[4] == ' ' || girdi_tamponu->tampon[4] == '\t' || girdi_tamponu->tampon[4] == '\0')) basla
+        durum->tip = SECME_DURUMU;
+        don HAZIR_BASARILI;
+    bitir
+
+    don HAZIR_BILINMEYEN_DURUM;
+bitir
+
+CalistirmaDurumu calistirma_sec(Durum* durum, Tablo* tablo) basla
+    degis (durum->tip) basla
+        kalip (EKLE_DURUMU):
+            eger (tablo->satir_sayisi >= MAX_TABLO_SATIRLARI) basla
+                don TABLO_DOLU;
+            bitir
+
+            bosluk* hedef = satir_yuvasi(tablo, tablo->satir_sayisi);
+            eger (hedef == BOS) basla
+                don BELLEK_HATASI;
+            bitir
+
+            satiri_serilestir(&(durum->girilecek_satir), hedef);
+            tablo->satir_sayisi++;
+            don CALISTIRMA_BASARILI;
+
+        kalip (SECME_DURUMU):
+            yazdir("id | satir1 | satir2\n");
+            icin (uint32_t i = 0; i < tablo->satir_sayisi; i++) basla
+                bosluk* kaynak = satir_yuvasi(tablo, i);
+                Satir satir;
+                eger (kaynak == BOS) basla
+                    don BELLEK_HATASI;
+                bitir
+                satiri_serilestirme(kaynak, &satir);
+                yazdir("%u | %s | %s\n", satir.id, satir.satir1, satir.satir2);
+            bitir
+            don CALISTIRMA_BASARILI;
+
+        varsayilan:
+            don GECERSIZ_DURUM;
+    bitir
+bitir
+
+tamsayi ana_fonksiyon(tamsayi argc, karakter* argv[]) basla
+    GirdiTamponu* girdi_tamponu = yeni_girdi_tamponu();
+    Tablo* tablo = yeni_tablo();
+    eger (girdi_tamponu == BOS || tablo == BOS) basla
+        yazdir("Bellek ayrılamadı.\n");
+        don EXIT_FAILURE;
+    bitir
+
+    sirada (dogru) basla
+        konsolu_baslat();
+        girdiyi_oku(girdi_tamponu);
+        eger (strncmp(girdi_tamponu->tampon, "!!", 2) == 0) basla
+            degis (meta_komutu(girdi_tamponu)) basla
+                kalip (META_KOMUTU_BASARILI):
+                    devamet;
+                kalip (META_KOMUTU_TANINMADI):
+                    yazdir("Bilinmeyen komut '%s'\n", girdi_tamponu->tampon);
+                    devamet;
+            bitir
+        bitir
+        
+        Durum durum;
+        degis (hazirlik_durumu(girdi_tamponu, &durum)) basla
+            kalip (HAZIR_BASARILI):
+                kir;
+            kalip (SOZDIZIMI_HATASI_HAZIRLA):
+                yazdir("Sözdizimi hatası, işlenmedi.\n");
+                devamet;
+            kalip (HAZIR_BILINMEYEN_DURUM):
+                yazdir("'%s': bilinmeyen komut / anahtar kelime\n", girdi_tamponu->tampon);
+                devamet;
+        bitir
+
+        degis (calistirma_sec(&durum, tablo)) basla
+            kalip (CALISTIRMA_BASARILI):
+                yazdir("'%s' çalıştırıldı.\n", girdi_tamponu->tampon);
+                kir;
+            kalip (TABLO_DOLU):
+                yazdir("HATA: Tablo dolu.\n");
+                kir;
+            kalip (GECERSIZ_DURUM):
+                yazdir("HATA: Geçersiz durum.\n");
+                kir;
+            kalip (BELLEK_HATASI):
+                yazdir("HATA: Bellek ayrılamadı.\n");
+                kir;
+        bitir
+    bitir
+bitir
