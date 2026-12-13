@@ -1,10 +1,10 @@
-# TurkishSQL Makefile
+# PenguenSQL Compile
 
 .PHONY: compile
 
 compile:
-	turkishc main.turkc -o turkishsql
+	turkishc main.turkc -o penguensql
 
 clean:
-	rm -rf turkishsql
+	rm -rf penguensql
 
