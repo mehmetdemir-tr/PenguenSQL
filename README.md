@@ -51,10 +51,12 @@ make
 ```
 
 
-## Usage of AI / Sources
-- Source 1: https://cstack.github.io/db_tutorial/ (Build your own Database from Scratch)
+## Usage of AI
 AI has been used for;
 - debugging
+
+## Sources
+- Source 1: https://cstack.github.io/db_tutorial/ (Build your own Database from Scratch)
 
 ## License
 
