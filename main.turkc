@@ -40,10 +40,13 @@ turtanimi secenek basla
     META_KOMUTU_TANINMADI,
 bitir MetaKomutSonucu;
 
+
 turtanimi secenek basla
     HAZIR_BASARILI,
-    HAZIR_BILINMEYEN_DURUM,
+    METIN_COK_UZUN,
+    NEGATIF_ID_HAZIRLA,
     SOZDIZIMI_HATASI_HAZIRLA,
+    HAZIR_BILINMEYEN_DURUM,
 bitir HazirDurum;
 
 turtanimi secenek basla
@@ -165,18 +168,41 @@ MetaKomutSonucu meta_komutu(GirdiTamponu* girdi_tamponu) basla
     bitir
 bitir
 
+HazirDurum hazirlik_ekle(GirdiTamponu* girdi_tamponu, Durum* durum) basla
+    durum->tip = EKLE_DURUMU;
+
+    karakter* kelime = strtok(girdi_tamponu->tampon, " ");
+    karakter* id_metni = strtok(BOS, " ");
+    karakter* satir1 = strtok(BOS, " ");
+    karakter* satir2 = strtok(BOS, " ");
+
+    eger (id_metni == BOS || satir1 == BOS || satir2 == BOS) basla
+        don SOZDIZIMI_HATASI_HAZIRLA;
+    bitir
+
+    tamsayi id = atoi(id_metni);
+    eger (id < 0) basla
+        don NEGATIF_ID_HAZIRLA;
+    bitir
+    eger (strlen(satir1) > COLUMN_SIZE_1) basla
+        don METIN_COK_UZUN;
+    bitir
+
+    eger (strlen(satir2) > COLUMN_SIZE_2) basla
+        don METIN_COK_UZUN;
+    bitir
+
+    durum->girilecek_satir.id = id;
+    strcpy(durum->girilecek_satir.satir1, satir1);
+    strcpy(durum->girilecek_satir.satir2, satir2);
+
+    don HAZIR_BASARILI;
+bitir
+
 HazirDurum hazirlik_durumu(GirdiTamponu* girdi_tamponu, Durum* durum) basla
     eger (strncmp(girdi_tamponu->tampon, "ekle", 4) == 0 &&
         (girdi_tamponu->tampon[4] == ' ' || girdi_tamponu->tampon[4] == '\t' || girdi_tamponu->tampon[4] == '\0')) basla
-        uint32_t kimlik = 0;
-        tamsayi atanmis_arg = sscanf(girdi_tamponu->tampon, "ekle %u %31s %254s",
-            &kimlik, durum->girilecek_satir.satir1, durum->girilecek_satir.satir2);
-        eger (atanmis_arg < 3) basla
-            don SOZDIZIMI_HATASI_HAZIRLA;
-        bitir
-        durum->girilecek_satir.id = kimlik;
-        durum->tip = EKLE_DURUMU;
-        don HAZIR_BASARILI;
+        don hazirlik_ekle(girdi_tamponu, durum);
     bitir
 
     eger (strncmp(girdi_tamponu->tampon, "seç", 4) == 0 &&
@@ -247,6 +273,12 @@ tamsayi ana_fonksiyon(tamsayi argc, karakter* argv[]) basla
         degis (hazirlik_durumu(girdi_tamponu, &durum)) basla
             kalip (HAZIR_BASARILI):
                 kir;
+            kalip (METIN_COK_UZUN):
+                yazdir("Metin çok uzun!!\n");
+                devamet;
+            kalip (NEGATIF_ID_HAZIRLA):
+                yazdir("ID negatif olamaz!!\n");
+                devamet;
             kalip (SOZDIZIMI_HATASI_HAZIRLA):
                 yazdir("Sözdizimi hatası, işlenmedi.\n");
                 devamet;
@@ -254,6 +286,7 @@ tamsayi ana_fonksiyon(tamsayi argc, karakter* argv[]) basla
                 yazdir("'%s': bilinmeyen komut / anahtar kelime\n", girdi_tamponu->tampon);
                 devamet;
         bitir
+
 
         degis (calistirma_sec(&durum, tablo)) basla
             kalip (CALISTIRMA_BASARILI):
