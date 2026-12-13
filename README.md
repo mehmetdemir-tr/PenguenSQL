@@ -41,7 +41,7 @@ cd PenguenSQL
 **2. Compile 'n Run:**
 ```bash
 make
-./turkishsql
+./penguensql
 ```
 
 
