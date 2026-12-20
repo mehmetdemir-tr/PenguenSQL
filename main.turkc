@@ -16,6 +16,38 @@ tanimla MAX_TABLO_SAYFALARI 100
 tanimla COLUMN_SIZE_2 255
 tanimla oznitelik_boyutu(Yapi, Oznitelik) buyukluk(((Yapi*)0)->Oznitelik)
 
+// Satır yapısı
+turtanimi yapi basla
+    uint32_t id;
+    karakter satir1[COLUMN_SIZE_1 + 1]; // 32 bayt (256 bit) - 31 karakter + 1 null
+    karakter satir2[COLUMN_SIZE_2 + 1]; // 255 bayt (2040 bit) - 254 karakter + 1 null
+bitir Satir;
+
+// Satır ve sayfa sabitleri
+tanimla ID_BUYUKLUK oznitelik_boyutu(Satir, id)
+tanimla SATIR1_BUYUKLUK oznitelik_boyutu(Satir, satir1)
+tanimla SATIR2_BUYUKLUK oznitelik_boyutu(Satir, satir2)
+tanimla ID_OFSET 0
+tanimla SATIR1_OFSET (ID_OFSET + ID_BUYUKLUK)
+tanimla SATIR2_OFSET (SATIR1_OFSET + SATIR1_BUYUKLUK)
+tanimla SATIR_BUYUKLUK (ID_BUYUKLUK + SATIR1_BUYUKLUK + SATIR2_BUYUKLUK)
+tanimla SAYFA_BUYUKLUK 4096 // 4 KB
+
+// Sayfalayıcı
+turtanimi yapi basla
+    tamsayi dosya_aciklayici;
+    uint32_t dosya_uzunlugu;
+    uint32_t sayfa_sayilari;
+    bosluk* sayfalar[MAX_TABLO_SAYFALARI];
+bitir Sayfalayici;
+
+bosluk* sayfayi_al(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi);
+uint32_t* leaf_node_sayi_cells(bosluk* node);
+bosluk leaf_node_yazdir(bosluk* node);
+bosluk sabit_degerler();
+bosluk satiri_serilestir(Satir* kaynak, bosluk* hedef);
+
+// Node sabitleri
 turtanimi secenek basla NODE_INTERNAL, NODE_YAPRAK bitir NodeTipi;
 
 // Node Başlıkları
@@ -36,13 +68,10 @@ sabit uint32_t LEAF_NODE_ANAHTAR_OFSET = 0;
 sabit uint32_t LEAF_NODE_DEGER_BOYUTU = SATIR_BUYUKLUK;
 sabit uint32_t LEAF_NODE_DEGER_OFSET = LEAF_NODE_ANAHTAR_OFSET + LEAF_NODE_ANAHTAR_BOYUTU;
 
+sabit uint32_t LEAF_NODE_CELL_BOYUTU = LEAF_NODE_ANAHTAR_BOYUTU + LEAF_NODE_DEGER_BOYUTU;
+sabit uint32_t LEAF_NODE_SPACE_FOR_CELLS = SAYFA_BUYUKLUK - LEAF_NODE_BASLIK_BOYUTU;
+sabit uint32_t LEAF_NODE_MAX_CELLS = LEAF_NODE_SPACE_FOR_CELLS / LEAF_NODE_CELL_BOYUTU;
 
-turtanimi yapi basla
-    tamsayi dosya_aciklayici;
-    uint32_t dosya_uzunlugu;
-    uint32_t sayfa_sayilari;
-    bosluk* sayfalar[MAX_TABLO_SAYFALARI];
-bitir Sayfalayici;
 
 turtanimi yapi basla
     Sayfalayici* sayfalayici;
@@ -80,21 +109,6 @@ Cursor* tablonun_sonu(Tablo* tablo) basla
     don cursor;
 bitir
 
-// Sabit Tablo
-turtanimi yapi basla
-    uint32_t id;
-    karakter satir1[COLUMN_SIZE_1 + 1]; // 32 bayt (256 bit) - 31 karakter + 1 null
-    karakter satir2[COLUMN_SIZE_2 + 1]; // 255 bayt (2040 bit) - 254 karakter + 1 null
-bitir Satir;
-
-tanimla ID_BUYUKLUK oznitelik_boyutu(Satir, id)
-tanimla SATIR1_BUYUKLUK oznitelik_boyutu(Satir, satir1)
-tanimla SATIR2_BUYUKLUK oznitelik_boyutu(Satir, satir2)
-tanimla ID_OFSET 0
-tanimla SATIR1_OFSET (ID_OFSET + ID_BUYUKLUK)
-tanimla SATIR2_OFSET (SATIR1_OFSET + SATIR1_BUYUKLUK)
-tanimla SATIR_BUYUKLUK (ID_BUYUKLUK + SATIR1_BUYUKLUK + SATIR2_BUYUKLUK)
-tanimla SAYFA_BUYUKLUK 4096 // 4 KB
 
 turtanimi secenek basla
     META_KOMUTU_BASARILI,
@@ -152,7 +166,6 @@ bitir
 bosluk leaf_node_kur(bosluk* node) basla *leaf_node_sayi_cells(node) = 0; bitir
 
 Sayfalayici* sayfalayici_ac(sabit karakter* dosyaadi);
-bosluk* sayfayi_al(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi);
 
 GirdiTamponu* yeni_girdi_tamponu() basla
     GirdiTamponu* girdi_tamponu = (GirdiTamponu*)malloc(buyukluk(GirdiTamponu));
@@ -218,42 +231,42 @@ bosluk* sayfayi_al(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi) basla
 
         sayfalayici->sayfalar[sayfa_numarasi] = sayfa;
 
-        eger (sayfa_sayisi >= sayfalayici->sayfa_sayilari) basla
-            sayfalayici->sayfa_sayilari = sayfa_sayisi + 1;
+        eger (sayfa_numarasi >= sayfalayici->sayfa_sayilari) basla
+            sayfalayici->sayfa_sayilari = sayfa_numarasi + 1;
+        bitir
     bitir
 
     don sayfalayici->sayfalar[sayfa_numarasi];
 bitir
 
 bosluk* cursor_advance(Cursor* cursor) basla
-    cursor->satir_sayisi += 1;
-    eger (cursor->satir_sayisi >= cursor->tablo->satir_sayisi) basla
+    uint32_t sayfa_numarasi = cursor->sayfa_sayisi;
+    bosluk* node = sayfayi_al(cursor->tablo->sayfalayici, sayfa_numarasi);
+
+    cursor->cell_sayisi += 1;
+    eger (cursor->cell_sayisi >= (*leaf_node_sayi_cells(node))) basla
         cursor->tablonun_sonu = dogru;
     bitir
 bitir
 
-bosluk* cursor_degeri(Cursor* cursor) basla // BURADA KALDIM - PART 8
-    uint32_t sayfa_sayisi = cursor->satir_sayisi;
+bosluk* cursor_degeri(Cursor* cursor) basla
+    uint32_t sayfa_sayisi = cursor->sayfa_sayisi;
     eger (sayfa_sayisi >= MAX_TABLO_SAYFALARI) don BOS;
 
     bosluk* sayfa = sayfayi_al(cursor->tablo->sayfalayici, sayfa_sayisi);
     eger (sayfa == BOS) don BOS;
 
-    uint32_t satir_ofset = sayfa_sayisi % SAYFA_BASI_SATIR;
-    uint32_t bayt_ofset = satir_ofset * SATIR_BUYUKLUK;
-    don (karakter*)sayfa + bayt_ofset;
+    don leaf_node_degeri(sayfa, cursor->cell_sayisi);
 bitir
 
 Tablo* veritabani_ac(sabit karakter* dosyaadi) basla
     Sayfalayici* sayfalayici = sayfalayici_ac(dosyaadi);
     eger (sayfalayici == BOS) don BOS;
 
-    uint32_t satir_sayisi = sayfalayici->dosya_uzunlugu / SATIR_BUYUKLUK;
-
     Tablo* tablo = (Tablo*)malloc(buyukluk(Tablo));
-    sayfalayici->sayfa_sayilari = (dosya_uzunlugu / SAYFA_BUYUKLUK);
+    sayfalayici->sayfa_sayilari = (sayfalayici->dosya_uzunlugu / SAYFA_BUYUKLUK);
 
-    eger (dosya_uzunlugu % SAYFA_BUYUKLUK != 0) basla
+    eger (sayfalayici->dosya_uzunlugu % SAYFA_BUYUKLUK != 0) basla
         yazdir("Veritabanı dosyası sayılardan ibaret bir sayfa değil. Bozulmuş dosya\n");
         exit(EXIT_FAILURE);
     bitir
@@ -264,8 +277,34 @@ Tablo* veritabani_ac(sabit karakter* dosyaadi) basla
     bitir
 
     tablo->sayfalayici = sayfalayici;
-    tablo->satir_sayisi = satir_sayisi;
+    tablo->kok_sayfa_sayisi = 0;
+    eger (sayfalayici->sayfa_sayilari == 0) basla
+        // yeni veri tabanı.
+        bosluk* kok_node = sayfayi_al(sayfalayici, 0);
+        leaf_node_kur(kok_node);
+    bitir
     don tablo;
+bitir
+
+bosluk* leaf_node_ekle(Cursor* cursor, uint32_t anahtar, Satir* value) basla
+    bosluk* node = sayfayi_al(cursor->tablo->sayfalayici, cursor->sayfa_sayisi);
+    
+    uint32_t cell_sayilari = *leaf_node_sayi_cells(node);
+    
+    eger (cell_sayilari >= LEAF_NODE_MAX_CELLS) basla
+        yazdir("Leaf node'u ayırman lazım.");
+        exit(EXIT_FAILURE);
+    bitir
+
+    eger (cursor->cell_sayisi < cell_sayilari) basla
+        icin (uint32_t i = cell_sayilari; i > cursor->cell_sayisi; i--) basla
+            memcpy(leaf_node_cell(node, i), leaf_node_cell(node, i - 1), LEAF_NODE_CELL_BOYUTU);
+        bitir
+    bitir
+
+    *(leaf_node_sayi_cells(node)) += 1;
+    *(leaf_node_anahtari(node, cursor->cell_sayisi)) = anahtar;
+    satiri_serilestir(value, leaf_node_degeri(node, cursor->cell_sayisi));
 bitir
 
 Sayfalayici* sayfalayici_ac(sabit karakter* dosyaadi) basla
@@ -307,7 +346,7 @@ bosluk sayfayi_diske_yaz(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi) basl
     bitir
 
     off_t ofset = sayfa_numarasi * SAYFA_BUYUKLUK;
-    yaz(sayfalayici->dosya_aciklayici, sayfalayici->sayfalar[sayfa_numarasi], SAYFA_BUYUKLUK);
+    iboyut yazilan_bayt = write(sayfalayici->dosya_aciklayici, sayfalayici->sayfalar[sayfa_numarasi], SAYFA_BUYUKLUK);
     eger (yazilan_bayt == -1) basla
         yazdir("Dosyaya yazma hatası: %d\n", errno);
         exit(EXIT_FAILURE);
@@ -319,7 +358,7 @@ bosluk veritabanini_kapat(Tablo* tablo) basla
 
     Sayfalayici* sayfalayici = tablo->sayfalayici;
 
-    icin (uint32_t i = 0; i < sayfalayici->tam_sayfa_sayisi; i++) basla
+    icin (uint32_t i = 0; i < sayfalayici->sayfa_sayilari; i++) basla
         eger (sayfalayici->sayfalar[i] == BOS) basla
             devamet;
         bitir
@@ -373,6 +412,14 @@ MetaKomutSonucu meta_komutu(GirdiTamponu* girdi_tamponu, Tablo* tablo) basla
         veritabanini_kapat(tablo);
         girdi_tamponunu_kapat(girdi_tamponu);
         exit(EXIT_SUCCESS);
+        bitir yoksa eger (strcmp(girdi_tamponu->tampon, "!!btree") == 0) basla
+            yazdir("Ağaç (Tree):\n");
+            leaf_node_yazdir(sayfayi_al(tablo->sayfalayici, 0));
+            don META_KOMUTU_BASARILI;
+    bitir yoksa eger (strcmp(girdi_tamponu->tampon, "!!sabitler") == 0) basla
+            yazdir("Sabit Değerler:\n");
+            sabit_degerler();
+            don META_KOMUTU_BASARILI;
     bitir yoksa basla
         don META_KOMUTU_TANINMADI;
     bitir
@@ -427,13 +474,12 @@ bitir
 CalistirmaDurumu calistirma_sec(Durum* durum, Tablo* tablo) basla
     degis (durum->tip) basla
         kalip (EKLE_DURUMU): basla
-            eger (tablo->satir_sayisi >= MAX_TABLO_SATIRLARI) basla
+            bosluk* node = sayfayi_al(tablo->sayfalayici, tablo->kok_sayfa_sayisi);
+            eger ((*leaf_node_sayi_cells(node) >= LEAF_NODE_MAX_CELLS)) basla
                 don TABLO_DOLU;
             bitir
-
             Cursor* cursor = tablonun_sonu(tablo);
-            satiri_serilestir(&(durum->girilecek_satir), cursor_degeri(cursor));
-            tablo->satir_sayisi += 1;
+            leaf_node_ekle(cursor, durum->girilecek_satir.id, &durum->girilecek_satir);
             free(cursor);
             don CALISTIRMA_BASARILI;
         bitir
@@ -453,6 +499,25 @@ CalistirmaDurumu calistirma_sec(Durum* durum, Tablo* tablo) basla
 
         varsayilan:
             don GECERSIZ_DURUM;
+    bitir
+bitir
+
+// Meta Komutları
+bosluk sabit_degerler() basla
+    yazdir("Satır Büyüklüğü: %d\n", SATIR_BUYUKLUK);
+    yazdir("Genel Node Başlık Büyüklüğü: %d\n", NODE_BASLIK_BOYUTU);
+    yazdir("Leaf Node Başlık Büyüklüğü: %d\n", LEAF_NODE_BASLIK_BOYUTU);
+    yazdir("Leaf Node Cell Büyüklüğü: %d\n", LEAF_NODE_CELL_BOYUTU);
+    yazdir("Cell'ler için Boşluk: %d\n", LEAF_NODE_SPACE_FOR_CELLS);
+    yazdir("Leaf Node Maksimum Cell: %d\n", LEAF_NODE_MAX_CELLS);
+bitir
+
+bosluk leaf_node_yazdir(bosluk* node) basla
+    uint32_t cell_sayilari = *leaf_node_sayi_cells(node);
+    yazdir("leaf (size %d)\n", cell_sayilari);
+    icin (uint32_t i = 0; i < cell_sayilari; i++) basla
+        uint32_t anahtar = *leaf_node_anahtari(node, i);
+        yazdir("  - %d : %d\n", i, anahtar);
     bitir
 bitir
 
