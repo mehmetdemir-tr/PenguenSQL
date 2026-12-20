@@ -85,6 +85,10 @@ turtanimi yapi basla
     bool tablonun_sonu;
 bitir Cursor;
 
+NodeTipi node_tipi_al(bosluk* node);
+uint32_t* leaf_node_anahtari(bosluk* node, uint32_t cell_sayisi);
+Cursor* leaf_node_bul(Tablo* tablo, uint32_t sayfa_numarasi, uint32_t anahtar);
+
 Cursor* tablo_baslat(Tablo* tablo) basla
     Cursor* cursor = malloc(buyukluk(Cursor));
     cursor->tablo = tablo;
@@ -97,16 +101,68 @@ Cursor* tablo_baslat(Tablo* tablo) basla
     don cursor;
 bitir
 
-Cursor* tablonun_sonu(Tablo* tablo) basla
+// LEGACY - ARTIK KULLANILMIYOR
+//Cursor* tablonun_sonu(Tablo* tablo) basla
+//    Cursor* cursor = malloc(buyukluk(Cursor));
+//    cursor->tablo = tablo;
+//    cursor->sayfa_sayisi = tablo->kok_sayfa_sayisi;
+
+//    bosluk* kok_node = sayfayi_al(tablo->sayfalayici, tablo->kok_sayfa_sayisi);
+//    uint32_t cell_sayilari = *leaf_node_sayi_cells(kok_node);
+//    cursor->cell_sayisi = cell_sayilari;
+//    cursor->tablonun_sonu = dogru;
+//    don cursor;
+//bitir
+////////////////////////////////////
+
+Cursor* tablo_bul(Tablo* tablo, uint32_t anahtar) basla
+    uint32_t kok_sayfa_sayisi = tablo->kok_sayfa_sayisi;
+    bosluk* kok_node = sayfayi_al(tablo->sayfalayici, kok_sayfa_sayisi);
+    
+    eger (node_tipi_al(kok_node) == NODE_YAPRAK) basla
+        don leaf_node_bul(tablo, kok_sayfa_sayisi, anahtar);
+    bitir yoksa basla
+        yazdir("Dahili bir node'da (düğümde) arama yapma işlevini uygula!\n");
+        exit(EXIT_FAILURE);
+    bitir
+bitir
+
+Cursor* leaf_node_bul(Tablo* tablo, uint32_t sayfa_numarasi, uint32_t anahtar) basla
+    bosluk* node = sayfayi_al(tablo->sayfalayici, sayfa_numarasi);
+    uint32_t cell_sayilari = *leaf_node_sayi_cells(node);
     Cursor* cursor = malloc(buyukluk(Cursor));
     cursor->tablo = tablo;
-    cursor->sayfa_sayisi = tablo->kok_sayfa_sayisi;
+    cursor->sayfa_sayisi = sayfa_numarasi;
 
-    bosluk* kok_node = sayfayi_al(tablo->sayfalayici, tablo->kok_sayfa_sayisi);
-    uint32_t cell_sayilari = *leaf_node_sayi_cells(kok_node);
-    cursor->cell_sayisi = cell_sayilari;
-    cursor->tablonun_sonu = dogru;
+    // Binary araması
+    uint32_t min_index = 0;
+    uint32_t one_past_max_index = cell_sayilari;
+    sirada (one_past_max_index != min_index) basla
+        uint32_t index = (min_index + one_past_max_index) / 2;
+        uint32_t key_at_index = *leaf_node_anahtari(node, index);
+        eger (anahtar == key_at_index) basla
+            cursor->cell_sayisi = index;
+            don cursor;
+        bitir
+        eger (anahtar < key_at_index) basla
+            one_past_max_index = index;
+        bitir yoksa basla
+            min_index = index + 1;
+        bitir
+    bitir
+
+    cursor->cell_sayisi = min_index;
     don cursor;
+bitir
+
+NodeTipi node_tipi_al(bosluk* node) basla
+    uint32_t value = *((uint8_t*)(node + NODE_TIP_OFSET));
+    don (NodeTipi)value;
+bitir
+
+bosluk node_tipi_ayarla(bosluk* node, NodeTipi tip) basla
+    uint8_t value = tip;
+    *((uint8_t*)(node + NODE_TIP_OFSET)) = value;
 bitir
 
 
@@ -131,6 +187,7 @@ bitir DurumTipi;
 turtanimi secenek basla
     CALISTIRMA_BASARILI,
     TABLO_DOLU,
+    EXECUTE_CIFTE_ANAHTAR,
     GECERSIZ_DURUM,
     BELLEK_HATASI,
 bitir CalistirmaDurumu;
@@ -163,7 +220,11 @@ bosluk* leaf_node_degeri(bosluk* node, uint32_t cell_sayisi) basla
     don leaf_node_cell(node, cell_sayisi) + LEAF_NODE_ANAHTAR_BOYUTU;
 bitir
 
-bosluk leaf_node_kur(bosluk* node) basla *leaf_node_sayi_cells(node) = 0; bitir
+bosluk leaf_node_kur(bosluk* node) basla
+    node_tipi_ayarla(node, NODE_YAPRAK);
+    *leaf_node_sayi_cells(node) = 0;
+bitir
+
 
 Sayfalayici* sayfalayici_ac(sabit karakter* dosyaadi);
 
@@ -475,10 +536,20 @@ CalistirmaDurumu calistirma_sec(Durum* durum, Tablo* tablo) basla
     degis (durum->tip) basla
         kalip (EKLE_DURUMU): basla
             bosluk* node = sayfayi_al(tablo->sayfalayici, tablo->kok_sayfa_sayisi);
-            eger ((*leaf_node_sayi_cells(node) >= LEAF_NODE_MAX_CELLS)) basla
+            uint32_t cell_sayilari = (*leaf_node_sayi_cells(node));
+            eger (cell_sayilari >= LEAF_NODE_MAX_CELLS) basla
                 don TABLO_DOLU;
             bitir
-            Cursor* cursor = tablonun_sonu(tablo);
+            uint32_t eklenecek_anahtar = durum->girilecek_satir.id;
+            Cursor* cursor = tablo_bul(tablo, eklenecek_anahtar);
+
+            eger (cursor->cell_sayisi < cell_sayilari) basla
+                uint32_t key_at_index = *leaf_node_anahtari(node, cursor->cell_sayisi);
+                eger (key_at_index == eklenecek_anahtar) basla
+                    free(cursor);
+                    don EXECUTE_CIFTE_ANAHTAR;
+                bitir
+            bitir
             leaf_node_ekle(cursor, durum->girilecek_satir.id, &durum->girilecek_satir);
             free(cursor);
             don CALISTIRMA_BASARILI;
@@ -574,6 +645,9 @@ tamsayi ana_fonksiyon(tamsayi argc, karakter* argv[]) basla
                 kir;
             kalip (TABLO_DOLU):
                 yazdir("HATA: Tablo dolu.\n");
+                kir;
+            kalip (EXECUTE_CIFTE_ANAHTAR):
+                yazdir("Hata: Çifte Anahtar/Veri.\n");
                 kir;
             kalip (GECERSIZ_DURUM):
                 yazdir("HATA: Geçersiz durum.\n");
