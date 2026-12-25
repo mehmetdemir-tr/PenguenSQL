@@ -9,8 +9,6 @@
 ## Why did I built this?
 I built this because i want to serve fast, efficient, secure and easy2use database engine to developers.
 
-### CAUTION:
-***This project is still under development and still continuing, PR's are welcome (check CONTRIBUTING.md for more details)***
 
 <h2>Features</h2>
 
