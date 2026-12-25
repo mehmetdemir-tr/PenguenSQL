@@ -43,11 +43,13 @@ bitir Sayfalayici;
 
 bosluk* sayfayi_al(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi);
 uint32_t* leaf_node_sayi_cells(bosluk* node);
-bosluk leaf_node_yazdir(bosluk* node);
+bosluk agaci_yazdir(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi, uint32_t girinti_seviyesi);
+bosluk girintile(uint32_t seviye);
 bosluk sabit_degerler();
 bosluk satiri_serilestir(Satir* kaynak, bosluk* hedef);
+bosluk satiri_serilestirme(bosluk* kaynak, Satir* hedef);
+bosluk sayfayi_diske_yaz(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi);
 
-// Node sabitleri
 turtanimi secenek basla NODE_INTERNAL, NODE_YAPRAK bitir NodeTipi;
 
 // Node Başlıkları
@@ -58,10 +60,23 @@ sabit uint32_t ROOT_OFSETIMI = NODE_TIP_BOYUTU;
 sabit uint32_t PARENT_POINTER_BOYUTU = buyukluk(uint32_t);
 sabit uint32_t PARENT_POINTER_OFSET = ROOT_OFSETIMI + ROOT_BOYUTUMU;
 sabit uint8_t NODE_BASLIK_BOYUTU = NODE_TIP_BOYUTU + ROOT_BOYUTUMU + PARENT_POINTER_BOYUTU;
+sabit uint32_t INVALID_SAYFA_NUMARASI = UINT32_MAX;
+
+sabit uint32_t INTERNAL_NODE_SAYI_ANAHTAR_BOYUTU = buyukluk(uint32_t);
+sabit uint32_t INTERNAL_NODE_SAYI_ANAHTAR_OFSET = NODE_BASLIK_BOYUTU;
+sabit uint32_t INTERNAL_NODE_SAG_COCUK_BOYUTU = buyukluk(uint32_t);
+sabit uint32_t INTERNAL_NODE_SAG_COCUK_OFSET = INTERNAL_NODE_SAYI_ANAHTAR_OFSET + INTERNAL_NODE_SAYI_ANAHTAR_BOYUTU;
+sabit uint32_t INTERNAL_NODE_BASLIK_BOYUTU = NODE_BASLIK_BOYUTU + INTERNAL_NODE_SAYI_ANAHTAR_BOYUTU + INTERNAL_NODE_SAG_COCUK_BOYUTU;
+sabit uint32_t INTERNAL_NODE_ANAHTAR_BOYUTU = buyukluk(uint32_t);
+sabit uint32_t INTERNAL_NODE_COCUK_BOYUTU = buyukluk(uint32_t);
+sabit uint32_t INTERNAL_NODE_CELL_BOYUTU = INTERNAL_NODE_COCUK_BOYUTU + INTERNAL_NODE_ANAHTAR_BOYUTU;
+sabit uint32_t INTERNAL_NODE_MAX_ANAHTARLAR = 3;
 
 sabit uint32_t LEAF_NODE_SAYI_CELLS_BOYUTU = buyukluk(uint32_t);
 sabit uint32_t LEAF_NODE_SAYI_CELLS_OFSET = NODE_BASLIK_BOYUTU;
-sabit uint32_t LEAF_NODE_BASLIK_BOYUTU = NODE_BASLIK_BOYUTU + LEAF_NODE_SAYI_CELLS_BOYUTU;
+sabit uint32_t LEAF_NODE_SONRAKI_YAPRAK_BOYUTU = buyukluk(uint32_t);
+sabit uint32_t LEAF_NODE_SONRAKI_YAPRAK_OFSET = LEAF_NODE_SAYI_CELLS_OFSET + LEAF_NODE_SAYI_CELLS_BOYUTU;
+sabit uint32_t LEAF_NODE_BASLIK_BOYUTU = NODE_BASLIK_BOYUTU + LEAF_NODE_SAYI_CELLS_BOYUTU + LEAF_NODE_SONRAKI_YAPRAK_BOYUTU;
 
 sabit uint32_t LEAF_NODE_ANAHTAR_BOYUTU = buyukluk(uint32_t);
 sabit uint32_t LEAF_NODE_ANAHTAR_OFSET = 0;
@@ -71,6 +86,8 @@ sabit uint32_t LEAF_NODE_DEGER_OFSET = LEAF_NODE_ANAHTAR_OFSET + LEAF_NODE_ANAHT
 sabit uint32_t LEAF_NODE_CELL_BOYUTU = LEAF_NODE_ANAHTAR_BOYUTU + LEAF_NODE_DEGER_BOYUTU;
 sabit uint32_t LEAF_NODE_SPACE_FOR_CELLS = SAYFA_BUYUKLUK - LEAF_NODE_BASLIK_BOYUTU;
 sabit uint32_t LEAF_NODE_MAX_CELLS = LEAF_NODE_SPACE_FOR_CELLS / LEAF_NODE_CELL_BOYUTU;
+sabit uint32_t LEAF_NODE_SAG_AYIR_SAYISI = (LEAF_NODE_MAX_CELLS + 1) / 2;
+sabit uint32_t LEAF_NODE_SOL_AYIR_SAYISI = (LEAF_NODE_MAX_CELLS + 1) - LEAF_NODE_SAG_AYIR_SAYISI;
 
 
 turtanimi yapi basla
@@ -86,18 +103,46 @@ turtanimi yapi basla
 bitir Cursor;
 
 NodeTipi node_tipi_al(bosluk* node);
+bosluk node_tipi_ayarla(bosluk* node, NodeTipi tip);
+bool kok_mu(bosluk* node);
+bosluk kok_yap(bosluk* node, bool kok_mu_degeri);
+uint32_t* node_ebeveyn(bosluk* node);
+uint32_t* leaf_node_sayi_cells(bosluk* node);
+uint32_t* leaf_node_sonraki_yaprak(bosluk* node);
+bosluk* leaf_node_cell(bosluk* node, uint32_t cell_sayisi);
 uint32_t* leaf_node_anahtari(bosluk* node, uint32_t cell_sayisi);
+bosluk* leaf_node_degeri(bosluk* node, uint32_t cell_sayisi);
+bosluk leaf_node_kur(bosluk* node);
+bosluk leaf_node_ekle(Cursor* cursor, uint32_t anahtar, Satir* deger);
+bosluk leaf_node_ayir_ve_ekle(Cursor* cursor, uint32_t anahtar, Satir* deger);
+uint32_t* internal_node_sayi_anahtarlari(bosluk* node);
+uint32_t* internal_node_sag_cocuk(bosluk* node);
+bosluk* internal_node_cell(bosluk* node, uint32_t cell_sayisi);
+uint32_t* internal_node_cocuk(bosluk* node, uint32_t cocuk_sayisi);
+uint32_t* internal_node_anahtar(bosluk* node, uint32_t anahtar_sayisi);
+bosluk internal_node_kur(bosluk* node);
+uint32_t kullanilmamis_sayfa_numarasi_al(Sayfalayici* sayfalayici);
+uint32_t node_maks_anahtar(Sayfalayici* sayfalayici, bosluk* node);
 Cursor* leaf_node_bul(Tablo* tablo, uint32_t sayfa_numarasi, uint32_t anahtar);
+Cursor* internal_node_bul(Tablo* tablo, uint32_t sayfa_numarasi, uint32_t anahtar);
+uint32_t internal_node_cocuk_bul(bosluk* node, uint32_t anahtar);
+Cursor* tablo_bul(Tablo* tablo, uint32_t anahtar);
+Cursor* tablo_baslat(Tablo* tablo);
+bosluk yeni_kok_olustur(Tablo* tablo, uint32_t sag_cocuk_sayfa_numarasi);
+bosluk internal_node_ekle(Tablo* tablo, uint32_t ebeveyn_sayfa_numarasi, uint32_t cocuk_sayfa_numarasi);
+bosluk internal_node_ayir_ve_ekle(Tablo* tablo, uint32_t ebeveyn_sayfa_numarasi, uint32_t cocuk_sayfa_numarasi);
+bosluk internal_node_anahtari_guncelle(bosluk* node, uint32_t eski_anahtar, uint32_t yeni_anahtar);
+bosluk* cursor_degeri(Cursor* cursor);
+bosluk cursor_advance(Cursor* cursor);
+bosluk veritabanini_kapat(Tablo* tablo);
 
 Cursor* tablo_baslat(Tablo* tablo) basla
-    Cursor* cursor = malloc(buyukluk(Cursor));
-    cursor->tablo = tablo;
-    cursor->sayfa_sayisi = tablo->kok_sayfa_sayisi;
-    cursor->cell_sayisi = 0;
+    Cursor* cursor = tablo_bul(tablo, 0);
 
-    bosluk* kok_node = sayfayi_al(tablo->sayfalayici, tablo->kok_sayfa_sayisi);
-    uint32_t cell_sayilari = *leaf_node_sayi_cells(kok_node); // num_cells
+    bosluk* node = sayfayi_al(tablo->sayfalayici, cursor->sayfa_sayisi);
+    uint32_t cell_sayilari = *leaf_node_sayi_cells(node);
     cursor->tablonun_sonu = (cell_sayilari == 0);
+
     don cursor;
 bitir
 
@@ -118,12 +163,11 @@ bitir
 Cursor* tablo_bul(Tablo* tablo, uint32_t anahtar) basla
     uint32_t kok_sayfa_sayisi = tablo->kok_sayfa_sayisi;
     bosluk* kok_node = sayfayi_al(tablo->sayfalayici, kok_sayfa_sayisi);
-    
+
     eger (node_tipi_al(kok_node) == NODE_YAPRAK) basla
         don leaf_node_bul(tablo, kok_sayfa_sayisi, anahtar);
     bitir yoksa basla
-        yazdir("Dahili bir node'da (düğümde) arama yapma işlevini uygula!\n");
-        exit(EXIT_FAILURE);
+        don internal_node_bul(tablo, kok_sayfa_sayisi, anahtar);
     bitir
 bitir
 
@@ -133,8 +177,9 @@ Cursor* leaf_node_bul(Tablo* tablo, uint32_t sayfa_numarasi, uint32_t anahtar) b
     Cursor* cursor = malloc(buyukluk(Cursor));
     cursor->tablo = tablo;
     cursor->sayfa_sayisi = sayfa_numarasi;
+    cursor->tablonun_sonu = yanlis;
 
-    // Binary araması
+    // İkili arama (Binary search)
     uint32_t min_index = 0;
     uint32_t one_past_max_index = cell_sayilari;
     sirada (one_past_max_index != min_index) basla
@@ -155,14 +200,62 @@ Cursor* leaf_node_bul(Tablo* tablo, uint32_t sayfa_numarasi, uint32_t anahtar) b
     don cursor;
 bitir
 
+uint32_t internal_node_cocuk_bul(bosluk* node, uint32_t anahtar) basla
+    uint32_t anahtar_sayisi = *internal_node_sayi_anahtarlari(node);
+
+    uint32_t min_index = 0;
+    uint32_t max_index = anahtar_sayisi;
+
+    sirada (min_index != max_index) basla
+        uint32_t index = (min_index + max_index) / 2;
+        uint32_t saga_ait_anahtar = *internal_node_anahtar(node, index);
+        eger (saga_ait_anahtar >= anahtar) basla
+            max_index = index;
+        bitir yoksa basla
+            min_index = index + 1;
+        bitir
+    bitir
+
+    don min_index;
+bitir
+
+Cursor* internal_node_bul(Tablo* tablo, uint32_t sayfa_numarasi, uint32_t anahtar) basla
+    bosluk* node = sayfayi_al(tablo->sayfalayici, sayfa_numarasi);
+
+    uint32_t cocuk_index = internal_node_cocuk_bul(node, anahtar);
+    uint32_t cocuk_sayfa_numarasi = *internal_node_cocuk(node, cocuk_index);
+    bosluk* cocuk = sayfayi_al(tablo->sayfalayici, cocuk_sayfa_numarasi);
+    degis (node_tipi_al(cocuk)) basla
+        kalip (NODE_YAPRAK):
+            don leaf_node_bul(tablo, cocuk_sayfa_numarasi, anahtar);
+        kalip (NODE_INTERNAL):
+            don internal_node_bul(tablo, cocuk_sayfa_numarasi, anahtar);
+    bitir
+    don BOS;
+bitir
+
 NodeTipi node_tipi_al(bosluk* node) basla
-    uint32_t value = *((uint8_t*)(node + NODE_TIP_OFSET));
+    uint32_t value = *((uint8_t*)((karakter*)node + NODE_TIP_OFSET));
     don (NodeTipi)value;
 bitir
 
 bosluk node_tipi_ayarla(bosluk* node, NodeTipi tip) basla
     uint8_t value = tip;
-    *((uint8_t*)(node + NODE_TIP_OFSET)) = value;
+    *((uint8_t*)((karakter*)node + NODE_TIP_OFSET)) = value;
+bitir
+
+bool kok_mu(bosluk* node) basla
+    uint8_t value = *((uint8_t*)((karakter*)node + ROOT_OFSETIMI));
+    don value != 0;
+bitir
+
+bosluk kok_yap(bosluk* node, bool kok_mu_degeri) basla
+    uint8_t value = kok_mu_degeri;
+    *((uint8_t*)((karakter*)node + ROOT_OFSETIMI)) = value;
+bitir
+
+uint32_t* node_ebeveyn(bosluk* node) basla
+    don (uint32_t*)((karakter*)node + PARENT_POINTER_OFSET);
 bitir
 
 
@@ -205,24 +298,88 @@ basla
 bitir GirdiTamponu;
 
 uint32_t* leaf_node_sayi_cells(bosluk* node) basla
-    don node + LEAF_NODE_SAYI_CELLS_OFSET;
+    don (uint32_t*)((karakter*)node + LEAF_NODE_SAYI_CELLS_OFSET);
+bitir
+
+uint32_t* leaf_node_sonraki_yaprak(bosluk* node) basla
+    don (uint32_t*)((karakter*)node + LEAF_NODE_SONRAKI_YAPRAK_OFSET);
 bitir
 
 bosluk* leaf_node_cell(bosluk* node, uint32_t cell_sayisi) basla
-    don node + LEAF_NODE_BASLIK_BOYUTU + cell_sayisi * LEAF_NODE_CELL_BOYUTU;
+    don (karakter*)node + LEAF_NODE_BASLIK_BOYUTU + cell_sayisi * LEAF_NODE_CELL_BOYUTU;
 bitir
 
 uint32_t* leaf_node_anahtari(bosluk* node, uint32_t cell_sayisi) basla
-    don leaf_node_cell(node, cell_sayisi);
+    don (uint32_t*)leaf_node_cell(node, cell_sayisi);
 bitir
 
 bosluk* leaf_node_degeri(bosluk* node, uint32_t cell_sayisi) basla
-    don leaf_node_cell(node, cell_sayisi) + LEAF_NODE_ANAHTAR_BOYUTU;
+    don (karakter*)leaf_node_cell(node, cell_sayisi) + LEAF_NODE_ANAHTAR_BOYUTU;
 bitir
 
 bosluk leaf_node_kur(bosluk* node) basla
     node_tipi_ayarla(node, NODE_YAPRAK);
+    kok_yap(node, yanlis);
     *leaf_node_sayi_cells(node) = 0;
+    *leaf_node_sonraki_yaprak(node) = 0;
+bitir
+
+uint32_t* internal_node_sayi_anahtarlari(bosluk* node) basla
+    don (uint32_t*)((karakter*)node + INTERNAL_NODE_SAYI_ANAHTAR_OFSET);
+bitir
+
+uint32_t* internal_node_sag_cocuk(bosluk* node) basla
+    don (uint32_t*)((karakter*)node + INTERNAL_NODE_SAG_COCUK_OFSET);
+bitir
+
+bosluk* internal_node_cell(bosluk* node, uint32_t cell_sayisi) basla
+    don (karakter*)node + INTERNAL_NODE_BASLIK_BOYUTU + cell_sayisi * INTERNAL_NODE_CELL_BOYUTU;
+bitir
+
+uint32_t* internal_node_cocuk(bosluk* node, uint32_t cocuk_sayisi) basla
+    uint32_t anahtar_sayisi = *internal_node_sayi_anahtarlari(node);
+    eger (cocuk_sayisi > anahtar_sayisi) basla
+        yazdir("Erişilmek istenen cocuk_sayisi %u > anahtar_sayisi %u\n", cocuk_sayisi, anahtar_sayisi);
+        exit(EXIT_FAILURE);
+    bitir yoksa eger (cocuk_sayisi == anahtar_sayisi) basla
+        uint32_t* sag_cocuk = internal_node_sag_cocuk(node);
+        eger (*sag_cocuk == INVALID_SAYFA_NUMARASI) basla
+            yazdir("Node'un sağ çocuğuna erişilmek istendi, ancak geçersiz sayfa\n");
+            exit(EXIT_FAILURE);
+        bitir
+        don sag_cocuk;
+    bitir yoksa basla
+        uint32_t* cocuk = (uint32_t*)internal_node_cell(node, cocuk_sayisi);
+        eger (*cocuk == INVALID_SAYFA_NUMARASI) basla
+            yazdir("Node'un %u. çocuğuna erişilmek istendi, ancak geçersiz sayfa\n", cocuk_sayisi);
+            exit(EXIT_FAILURE);
+        bitir
+        don cocuk;
+    bitir
+bitir
+
+uint32_t* internal_node_anahtar(bosluk* node, uint32_t anahtar_sayisi) basla
+    don (uint32_t*)((karakter*)internal_node_cell(node, anahtar_sayisi) + INTERNAL_NODE_COCUK_BOYUTU);
+bitir
+
+bosluk internal_node_kur(bosluk* node) basla
+    node_tipi_ayarla(node, NODE_INTERNAL);
+    kok_yap(node, yanlis);
+    *internal_node_sayi_anahtarlari(node) = 0;
+    *internal_node_sag_cocuk(node) = INVALID_SAYFA_NUMARASI;
+bitir
+
+
+uint32_t kullanilmamis_sayfa_numarasi_al(Sayfalayici* sayfalayici) basla
+    don sayfalayici->sayfa_sayilari;
+bitir
+
+uint32_t node_maks_anahtar(Sayfalayici* sayfalayici, bosluk* node) basla
+    eger (node_tipi_al(node) == NODE_YAPRAK) basla
+        don *leaf_node_anahtari(node, *leaf_node_sayi_cells(node) - 1);
+    bitir
+    bosluk* sag_cocuk = sayfayi_al(sayfalayici, *internal_node_sag_cocuk(node));
+    don node_maks_anahtar(sayfalayici, sag_cocuk);
 bitir
 
 
@@ -300,13 +457,210 @@ bosluk* sayfayi_al(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi) basla
     don sayfalayici->sayfalar[sayfa_numarasi];
 bitir
 
-bosluk* cursor_advance(Cursor* cursor) basla
+bosluk yeni_kok_olustur(Tablo* tablo, uint32_t sag_cocuk_sayfa_numarasi) basla
+    bosluk* kok = sayfayi_al(tablo->sayfalayici, tablo->kok_sayfa_sayisi);
+    bosluk* sag_cocuk = sayfayi_al(tablo->sayfalayici, sag_cocuk_sayfa_numarasi);
+    uint32_t sol_cocuk_sayfa_numarasi = kullanilmamis_sayfa_numarasi_al(tablo->sayfalayici);
+    bosluk* sol_cocuk = sayfayi_al(tablo->sayfalayici, sol_cocuk_sayfa_numarasi);
+
+    eger (node_tipi_al(kok) == NODE_INTERNAL) basla
+        internal_node_kur(sag_cocuk);
+        internal_node_kur(sol_cocuk);
+    bitir
+
+    memcpy(sol_cocuk, kok, SAYFA_BUYUKLUK);
+    kok_yap(sol_cocuk, yanlis);
+
+    eger (node_tipi_al(sol_cocuk) == NODE_INTERNAL) basla
+        bosluk* cocuk;
+        icin (tamsayi i = 0; i < *internal_node_sayi_anahtarlari(sol_cocuk); i++) basla
+            cocuk = sayfayi_al(tablo->sayfalayici, *internal_node_cocuk(sol_cocuk, i));
+            *node_ebeveyn(cocuk) = sol_cocuk_sayfa_numarasi;
+        bitir
+        cocuk = sayfayi_al(tablo->sayfalayici, *internal_node_sag_cocuk(sol_cocuk));
+        *node_ebeveyn(cocuk) = sol_cocuk_sayfa_numarasi;
+    bitir
+
+    internal_node_kur(kok);
+    kok_yap(kok, dogru);
+    *internal_node_sayi_anahtarlari(kok) = 1;
+    *internal_node_cocuk(kok, 0) = sol_cocuk_sayfa_numarasi;
+    uint32_t sol_cocuk_maks_anahtar = node_maks_anahtar(tablo->sayfalayici, sol_cocuk);
+    *internal_node_anahtar(kok, 0) = sol_cocuk_maks_anahtar;
+    *internal_node_sag_cocuk(kok) = sag_cocuk_sayfa_numarasi;
+    *node_ebeveyn(sol_cocuk) = tablo->kok_sayfa_sayisi;
+    *node_ebeveyn(sag_cocuk) = tablo->kok_sayfa_sayisi;
+bitir
+
+bosluk internal_node_anahtari_guncelle(bosluk* node, uint32_t eski_anahtar, uint32_t yeni_anahtar) basla
+    uint32_t eski_cocuk_index = internal_node_cocuk_bul(node, eski_anahtar);
+    *internal_node_anahtar(node, eski_cocuk_index) = yeni_anahtar;
+bitir
+
+bosluk internal_node_ekle(Tablo* tablo, uint32_t ebeveyn_sayfa_numarasi, uint32_t cocuk_sayfa_numarasi) basla
+    /*
+    Ebeveyn node'a cocuk sayfa numarasina karşılık gelen yeni bir
+    anahtar/cocuk çifti ekler.
+    */
+    bosluk* ebeveyn = sayfayi_al(tablo->sayfalayici, ebeveyn_sayfa_numarasi);
+    bosluk* cocuk = sayfayi_al(tablo->sayfalayici, cocuk_sayfa_numarasi);
+    uint32_t cocuk_maks_anahtar = node_maks_anahtar(tablo->sayfalayici, cocuk);
+    uint32_t index = internal_node_cocuk_bul(ebeveyn, cocuk_maks_anahtar);
+
+    uint32_t orijinal_anahtar_sayisi = *internal_node_sayi_anahtarlari(ebeveyn);
+
+    eger (orijinal_anahtar_sayisi >= INTERNAL_NODE_MAX_ANAHTARLAR) basla
+        internal_node_ayir_ve_ekle(tablo, ebeveyn_sayfa_numarasi, cocuk_sayfa_numarasi);
+        don;
+    bitir
+
+    uint32_t sag_cocuk_sayfa_numarasi = *internal_node_sag_cocuk(ebeveyn);
+    eger (sag_cocuk_sayfa_numarasi == INVALID_SAYFA_NUMARASI) basla
+        *internal_node_sag_cocuk(ebeveyn) = cocuk_sayfa_numarasi;
+        don;
+    bitir
+
+    bosluk* sag_cocuk = sayfayi_al(tablo->sayfalayici, sag_cocuk_sayfa_numarasi);
+    *internal_node_sayi_anahtarlari(ebeveyn) = orijinal_anahtar_sayisi + 1;
+
+    eger (cocuk_maks_anahtar > node_maks_anahtar(tablo->sayfalayici, sag_cocuk)) basla
+        *internal_node_cocuk(ebeveyn, orijinal_anahtar_sayisi) = sag_cocuk_sayfa_numarasi;
+        *internal_node_anahtar(ebeveyn, orijinal_anahtar_sayisi) = node_maks_anahtar(tablo->sayfalayici, sag_cocuk);
+        *internal_node_sag_cocuk(ebeveyn) = cocuk_sayfa_numarasi;
+    bitir yoksa basla
+        icin (uint32_t i = orijinal_anahtar_sayisi; i > index; i--) basla
+            bosluk* hedef = internal_node_cell(ebeveyn, i);
+            bosluk* kaynak = internal_node_cell(ebeveyn, i - 1);
+            memcpy(hedef, kaynak, INTERNAL_NODE_CELL_BOYUTU);
+        bitir
+        *internal_node_cocuk(ebeveyn, index) = cocuk_sayfa_numarasi;
+        *internal_node_anahtar(ebeveyn, index) = cocuk_maks_anahtar;
+    bitir
+bitir
+
+bosluk internal_node_ayir_ve_ekle(Tablo* tablo, uint32_t ebeveyn_sayfa_numarasi, uint32_t cocuk_sayfa_numarasi) basla
+    uint32_t eski_sayfa_numarasi = ebeveyn_sayfa_numarasi;
+    bosluk* eski_node = sayfayi_al(tablo->sayfalayici, ebeveyn_sayfa_numarasi);
+    uint32_t eski_maks = node_maks_anahtar(tablo->sayfalayici, eski_node);
+
+    bosluk* cocuk = sayfayi_al(tablo->sayfalayici, cocuk_sayfa_numarasi);
+    uint32_t cocuk_maks = node_maks_anahtar(tablo->sayfalayici, cocuk);
+
+    uint32_t yeni_sayfa_numarasi = kullanilmamis_sayfa_numarasi_al(tablo->sayfalayici);
+
+    uint32_t kok_ayiriliyor = kok_mu(eski_node);
+
+    bosluk* ebeveyn;
+    bosluk* yeni_node = BOS;
+    eger (kok_ayiriliyor) basla
+        yeni_kok_olustur(tablo, yeni_sayfa_numarasi);
+        ebeveyn = sayfayi_al(tablo->sayfalayici, tablo->kok_sayfa_sayisi);
+
+        eski_sayfa_numarasi = *internal_node_cocuk(ebeveyn, 0);
+        eski_node = sayfayi_al(tablo->sayfalayici, eski_sayfa_numarasi);
+    bitir yoksa basla
+        ebeveyn = sayfayi_al(tablo->sayfalayici, *node_ebeveyn(eski_node));
+        yeni_node = sayfayi_al(tablo->sayfalayici, yeni_sayfa_numarasi);
+        internal_node_kur(yeni_node);
+    bitir
+
+    uint32_t* eski_anahtar_sayisi = internal_node_sayi_anahtarlari(eski_node);
+
+    uint32_t suanki_sayfa_numarasi = *internal_node_sag_cocuk(eski_node);
+    bosluk* suanki = sayfayi_al(tablo->sayfalayici, suanki_sayfa_numarasi);
+
+    internal_node_ekle(tablo, yeni_sayfa_numarasi, suanki_sayfa_numarasi);
+    *node_ebeveyn(suanki) = yeni_sayfa_numarasi;
+    *internal_node_sag_cocuk(eski_node) = INVALID_SAYFA_NUMARASI;
+
+    icin (tamsayi i = INTERNAL_NODE_MAX_ANAHTARLAR - 1; i > INTERNAL_NODE_MAX_ANAHTARLAR / 2; i--) basla
+        suanki_sayfa_numarasi = *internal_node_cocuk(eski_node, i);
+        suanki = sayfayi_al(tablo->sayfalayici, suanki_sayfa_numarasi);
+
+        internal_node_ekle(tablo, yeni_sayfa_numarasi, suanki_sayfa_numarasi);
+        *node_ebeveyn(suanki) = yeni_sayfa_numarasi;
+
+        (*eski_anahtar_sayisi)--;
+    bitir
+
+    *internal_node_sag_cocuk(eski_node) = *internal_node_cocuk(eski_node, *eski_anahtar_sayisi - 1);
+    (*eski_anahtar_sayisi)--;
+
+    uint32_t ayirmadan_sonraki_maks = node_maks_anahtar(tablo->sayfalayici, eski_node);
+
+    uint32_t hedef_sayfa_numarasi = cocuk_maks < ayirmadan_sonraki_maks ? eski_sayfa_numarasi : yeni_sayfa_numarasi;
+
+    internal_node_ekle(tablo, hedef_sayfa_numarasi, cocuk_sayfa_numarasi);
+    *node_ebeveyn(cocuk) = hedef_sayfa_numarasi;
+
+    internal_node_anahtari_guncelle(ebeveyn, eski_maks, node_maks_anahtar(tablo->sayfalayici, eski_node));
+
+    eger (!kok_ayiriliyor) basla
+        internal_node_ekle(tablo, *node_ebeveyn(eski_node), yeni_sayfa_numarasi);
+        *node_ebeveyn(yeni_node) = *node_ebeveyn(eski_node);
+    bitir
+bitir
+
+bosluk leaf_node_ayir_ve_ekle(Cursor* cursor, uint32_t anahtar, Satir* deger) basla
+    bosluk* eski_node = sayfayi_al(cursor->tablo->sayfalayici, cursor->sayfa_sayisi);
+    uint32_t eski_maks = node_maks_anahtar(cursor->tablo->sayfalayici, eski_node);
+    uint32_t yeni_sayfa_numarasi = kullanilmamis_sayfa_numarasi_al(cursor->tablo->sayfalayici);
+    bosluk* yeni_node = sayfayi_al(cursor->tablo->sayfalayici, yeni_sayfa_numarasi);
+    leaf_node_kur(yeni_node);
+    *node_ebeveyn(yeni_node) = *node_ebeveyn(eski_node);
+    *leaf_node_sonraki_yaprak(yeni_node) = *leaf_node_sonraki_yaprak(eski_node);
+    *leaf_node_sonraki_yaprak(eski_node) = yeni_sayfa_numarasi;
+
+    icin (int32_t i = LEAF_NODE_MAX_CELLS; i >= 0; i--) basla
+        bosluk* hedef_node;
+        eger (i >= (int32_t)LEAF_NODE_SOL_AYIR_SAYISI) basla
+            hedef_node = yeni_node;
+        bitir yoksa basla
+            hedef_node = eski_node;
+        bitir
+        uint32_t node_icindeki_index = i % LEAF_NODE_SOL_AYIR_SAYISI;
+        bosluk* hedef = leaf_node_cell(hedef_node, node_icindeki_index);
+
+        eger (i == (int32_t)cursor->cell_sayisi) basla
+            satiri_serilestir(deger, leaf_node_degeri(hedef_node, node_icindeki_index));
+            *leaf_node_anahtari(hedef_node, node_icindeki_index) = anahtar;
+        bitir yoksa eger (i > (int32_t)cursor->cell_sayisi) basla
+            memcpy(hedef, leaf_node_cell(eski_node, i - 1), LEAF_NODE_CELL_BOYUTU);
+        bitir yoksa basla
+            memcpy(hedef, leaf_node_cell(eski_node, i), LEAF_NODE_CELL_BOYUTU);
+        bitir
+    bitir
+
+    *(leaf_node_sayi_cells(eski_node)) = LEAF_NODE_SOL_AYIR_SAYISI;
+    *(leaf_node_sayi_cells(yeni_node)) = LEAF_NODE_SAG_AYIR_SAYISI;
+
+    eger (kok_mu(eski_node)) basla
+        yeni_kok_olustur(cursor->tablo, yeni_sayfa_numarasi);
+        don;
+    bitir yoksa basla
+        uint32_t ebeveyn_sayfa_numarasi = *node_ebeveyn(eski_node);
+        uint32_t yeni_maks = node_maks_anahtar(cursor->tablo->sayfalayici, eski_node);
+        bosluk* ebeveyn = sayfayi_al(cursor->tablo->sayfalayici, ebeveyn_sayfa_numarasi);
+
+        internal_node_anahtari_guncelle(ebeveyn, eski_maks, yeni_maks);
+        internal_node_ekle(cursor->tablo, ebeveyn_sayfa_numarasi, yeni_sayfa_numarasi);
+        don;
+    bitir
+bitir
+
+bosluk cursor_advance(Cursor* cursor) basla
     uint32_t sayfa_numarasi = cursor->sayfa_sayisi;
     bosluk* node = sayfayi_al(cursor->tablo->sayfalayici, sayfa_numarasi);
 
     cursor->cell_sayisi += 1;
     eger (cursor->cell_sayisi >= (*leaf_node_sayi_cells(node))) basla
-        cursor->tablonun_sonu = dogru;
+        uint32_t sonraki_sayfa_numarasi = *leaf_node_sonraki_yaprak(node);
+        eger (sonraki_sayfa_numarasi == 0) basla
+            cursor->tablonun_sonu = dogru;
+        bitir yoksa basla
+            cursor->sayfa_sayisi = sonraki_sayfa_numarasi;
+            cursor->cell_sayisi = 0;
+        bitir
     bitir
 bitir
 
@@ -339,22 +693,24 @@ Tablo* veritabani_ac(sabit karakter* dosyaadi) basla
 
     tablo->sayfalayici = sayfalayici;
     tablo->kok_sayfa_sayisi = 0;
-    eger (sayfalayici->sayfa_sayilari == 0) basla
+    uint32_t mevcut_sayfa_sayilari = sayfalayici->sayfa_sayilari;
+    bosluk* kok_node = sayfayi_al(sayfalayici, 0);
+    eger (mevcut_sayfa_sayilari == 0) basla
         // yeni veri tabanı.
-        bosluk* kok_node = sayfayi_al(sayfalayici, 0);
         leaf_node_kur(kok_node);
     bitir
+    kok_yap(kok_node, dogru);
     don tablo;
 bitir
 
-bosluk* leaf_node_ekle(Cursor* cursor, uint32_t anahtar, Satir* value) basla
+bosluk leaf_node_ekle(Cursor* cursor, uint32_t anahtar, Satir* value) basla
     bosluk* node = sayfayi_al(cursor->tablo->sayfalayici, cursor->sayfa_sayisi);
     
     uint32_t cell_sayilari = *leaf_node_sayi_cells(node);
     
     eger (cell_sayilari >= LEAF_NODE_MAX_CELLS) basla
-        yazdir("Leaf node'u ayırman lazım.");
-        exit(EXIT_FAILURE);
+        leaf_node_ayir_ve_ekle(cursor, anahtar, value);
+        don;
     bitir
 
     eger (cursor->cell_sayisi < cell_sayilari) basla
@@ -407,6 +763,7 @@ bosluk sayfayi_diske_yaz(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi) basl
     bitir
 
     off_t ofset = sayfa_numarasi * SAYFA_BUYUKLUK;
+    lseek(sayfalayici->dosya_aciklayici, ofset, SEEK_SET);
     iboyut yazilan_bayt = write(sayfalayici->dosya_aciklayici, sayfalayici->sayfalar[sayfa_numarasi], SAYFA_BUYUKLUK);
     eger (yazilan_bayt == -1) basla
         yazdir("Dosyaya yazma hatası: %d\n", errno);
@@ -475,7 +832,7 @@ MetaKomutSonucu meta_komutu(GirdiTamponu* girdi_tamponu, Tablo* tablo) basla
         exit(EXIT_SUCCESS);
         bitir yoksa eger (strcmp(girdi_tamponu->tampon, "!!btree") == 0) basla
             yazdir("Ağaç (Tree):\n");
-            leaf_node_yazdir(sayfayi_al(tablo->sayfalayici, 0));
+            agaci_yazdir(tablo->sayfalayici, 0, 0);
             don META_KOMUTU_BASARILI;
     bitir yoksa eger (strcmp(girdi_tamponu->tampon, "!!sabitler") == 0) basla
             yazdir("Sabit Değerler:\n");
@@ -535,13 +892,10 @@ bitir
 CalistirmaDurumu calistirma_sec(Durum* durum, Tablo* tablo) basla
     degis (durum->tip) basla
         kalip (EKLE_DURUMU): basla
-            bosluk* node = sayfayi_al(tablo->sayfalayici, tablo->kok_sayfa_sayisi);
-            uint32_t cell_sayilari = (*leaf_node_sayi_cells(node));
-            eger (cell_sayilari >= LEAF_NODE_MAX_CELLS) basla
-                don TABLO_DOLU;
-            bitir
             uint32_t eklenecek_anahtar = durum->girilecek_satir.id;
             Cursor* cursor = tablo_bul(tablo, eklenecek_anahtar);
+            bosluk* node = sayfayi_al(tablo->sayfalayici, cursor->sayfa_sayisi);
+            uint32_t cell_sayilari = (*leaf_node_sayi_cells(node));
 
             eger (cursor->cell_sayisi < cell_sayilari) basla
                 uint32_t key_at_index = *leaf_node_anahtari(node, cursor->cell_sayisi);
@@ -583,12 +937,42 @@ bosluk sabit_degerler() basla
     yazdir("Leaf Node Maksimum Cell: %d\n", LEAF_NODE_MAX_CELLS);
 bitir
 
-bosluk leaf_node_yazdir(bosluk* node) basla
-    uint32_t cell_sayilari = *leaf_node_sayi_cells(node);
-    yazdir("leaf (size %d)\n", cell_sayilari);
-    icin (uint32_t i = 0; i < cell_sayilari; i++) basla
-        uint32_t anahtar = *leaf_node_anahtari(node, i);
-        yazdir("  - %d : %d\n", i, anahtar);
+bosluk girintile(uint32_t seviye) basla
+    icin (uint32_t i = 0; i < seviye; i++) basla
+        yazdir("  ");
+    bitir
+bitir
+
+bosluk agaci_yazdir(Sayfalayici* sayfalayici, uint32_t sayfa_numarasi, uint32_t girinti_seviyesi) basla
+    bosluk* node = sayfayi_al(sayfalayici, sayfa_numarasi);
+    uint32_t anahtar_sayilari;
+    uint32_t cocuk;
+
+    degis (node_tipi_al(node)) basla
+        kalip (NODE_YAPRAK):
+            anahtar_sayilari = *leaf_node_sayi_cells(node);
+            girintile(girinti_seviyesi);
+            yazdir("- leaf (size %d)\n", anahtar_sayilari);
+            icin (uint32_t i = 0; i < anahtar_sayilari; i++) basla
+                girintile(girinti_seviyesi + 1);
+                yazdir("- %d\n", *leaf_node_anahtari(node, i));
+            bitir
+            kir;
+        kalip (NODE_INTERNAL):
+            anahtar_sayilari = *internal_node_sayi_anahtarlari(node);
+            girintile(girinti_seviyesi);
+            yazdir("- internal (size %d)\n", anahtar_sayilari);
+            eger (anahtar_sayilari > 0) basla
+                icin (uint32_t i = 0; i < anahtar_sayilari; i++) basla
+                    cocuk = *internal_node_cocuk(node, i);
+                    agaci_yazdir(sayfalayici, cocuk, girinti_seviyesi + 1);
+                    girintile(girinti_seviyesi + 1);
+                    yazdir("- key %d\n", *internal_node_anahtar(node, i));
+                bitir
+                cocuk = *internal_node_sag_cocuk(node);
+                agaci_yazdir(sayfalayici, cocuk, girinti_seviyesi + 1);
+            bitir
+            kir;
     bitir
 bitir
 
